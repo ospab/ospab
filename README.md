@@ -7,7 +7,7 @@ Working on transport that keeps working under DPI, and on the ospab ecosystem ar
 
 <p>
 <a href="https://ospab.org"><img src="https://img.shields.io/badge/ospab.org-0d1117?style=flat-square&logo=googlechrome&logoColor=white" alt="ospab.org"></a>
-<img src="https://komarev.com/ghpvc/?username=ospab&style=flat-square&color=555555&label=views" alt="views">
+<img src="https://hits.sh/github.com/ospab/ospab.svg?view=today-total&style=flat-square&label=views%20today%20%2F%20total&color=0d1117" alt="views">
 </p>
 
 <h3>Projects</h3>
@@ -89,4 +89,9 @@ Working on transport that keeps working under DPI, and on the ospab ecosystem ar
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/activity-dark.svg">
   <img src="assets/activity-light.svg" alt="activity">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/views-dark.svg">
+  <img src="assets/views-light.svg" alt="profile views">
 </picture>

@@ -1,4 +1,5 @@
 import json
+import re
 import os
 import sys
 import urllib.request
@@ -8,6 +9,7 @@ from xml.sax.saxutils import escape
 
 USER = os.environ.get("PROFILE_USER", "ospab")
 TOKEN = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+HITS_KEY = os.environ.get("HITS_KEY", "github.com/ospab/ospab")
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets")
 
 SKIP_LANGS = {"Makefile", "HTML", "CSS", "SCSS", "Shell", "PowerShell", "Batchfile", "Dockerfile", "CMake", "Nix"}
@@ -181,16 +183,94 @@ def activity_card(year, theme):
     return svg(width, height, theme, body)
 
 
+def fetch_views_total():
+    # Reading the counter counts as a hit; views_card() subtracts these.
+    req = urllib.request.Request(
+        f"https://hits.sh/{HITS_KEY}.svg?view=total", headers={"User-Agent": "profile-stats"}
+    )
+    with urllib.request.urlopen(req) as r:
+        title = re.search(r"<title>([^<]*)</title>", r.read().decode())
+    return int(re.findall(r"\d+", title.group(1))[-1])
+
+
+def update_views():
+    path = os.path.join(OUT, "views.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        data = {}
+    if data.get("key") != HITS_KEY:
+        data = {"key": HITS_KEY, "days": {}}
+    days = data["days"]
+    today = datetime.now(timezone.utc).date().isoformat()
+    own = max((d["own"] for d in days.values()), default=0) + 1
+    days[today] = {"total": fetch_views_total(), "own": own}
+    data["days"] = dict(sorted(days.items())[-400:])
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=1)
+    return data["days"]
+
+
+def views_card(days, theme):
+    t = THEMES[theme]
+    width, height, left, top, bottom = 780, 170, 24, 38, 138
+    dates = sorted(days)
+    real = {d: days[d]["total"] - days[d]["own"] for d in dates}
+    today = datetime.now(timezone.utc).date()
+    span = [today - timedelta(days=i) for i in range(29, -1, -1)]
+    counts = []
+    for d in span:
+        key, prev = d.isoformat(), (d - timedelta(days=1)).isoformat()
+        counts.append(max(real[key] - real[prev], 0) if key in real and prev in real else None)
+    known = [c for c in counts if c is not None]
+    peak = max(known, default=0) or 1
+    step = (width - 2 * left) / len(span)
+    body = ""
+    for frac in (0.5, 1.0):
+        y = bottom - (bottom - top) * frac
+        body += f'<line x1="{left}" x2="{width - left}" y1="{y:.1f}" y2="{y:.1f}" stroke="{t["line"]}" stroke-dasharray="2 4"/>'
+    body += f'<line x1="{left}" x2="{width - left}" y1="{bottom}" y2="{bottom}" stroke="{t["line"]}"/>'
+    for i, c in enumerate(counts):
+        if c:
+            h = (bottom - top) * c / peak
+            body += (
+                f'<rect x="{left + i * step + 2:.2f}" y="{bottom - h:.2f}" width="{step - 4:.2f}" '
+                f'height="{h:.2f}" rx="1" fill="{t["fg"]}" opacity="{0.35 + 0.65 * c / peak:.2f}"/>'
+            )
+    for i, d in enumerate(span):
+        if i % 7 == 1 or i == len(span) - 1:
+            body += (
+                f'<text x="{left + (i + 0.5) * step:.1f}" y="{bottom + 18}" font-size="11" '
+                f'fill="{t["muted"]}" text-anchor="middle">{d.strftime("%d.%m")}</text>'
+            )
+    if not known:
+        body += (
+            f'<text x="{width / 2}" y="{(top + bottom) / 2 + 4}" font-size="12" fill="{t["muted"]}" '
+            f'text-anchor="middle">collecting data, the first day appears tomorrow</text>'
+        )
+    last30 = sum(known)
+    total = real[dates[-1]] if dates else 0
+    body += (
+        f'<text x="{left}" y="22" font-size="11" fill="{t["muted"]}">Profile views per day, last 30 days</text>'
+        f'<text x="{width - left}" y="22" font-size="11" fill="{t["muted"]}" text-anchor="end">'
+        f'30 days {last30} · total {total}</text>'
+    )
+    return svg(width, height, theme, body)
+
+
 def main():
     if not TOKEN:
         sys.exit("GH_TOKEN or GITHUB_TOKEN is required")
     user, repos, year = fetch()
     os.makedirs(OUT, exist_ok=True)
+    days = update_views()
     for theme in THEMES:
         for name, content in (
             ("stats", stats_card(user, repos, year, theme)),
             ("languages", langs_card(repos, theme)),
             ("activity", activity_card(year, theme)),
+            ("views", views_card(days, theme)),
         ):
             with open(os.path.join(OUT, f"{name}-{theme}.svg"), "w", encoding="utf-8") as f:
                 f.write(content)
